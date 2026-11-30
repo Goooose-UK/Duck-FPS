@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEON DISTRICT</title>
+<style>
+  :root{color-scheme:dark;--cyan:#6ce5dc;--gold:#ffd080}
+  *{box-sizing:border-box}
+  body{margin:0;overflow:hidden;background:#070d12;color:#edf7f6;font:14px/1.45 system-ui,Segoe UI,sans-serif}
+  button,select,input{font:inherit}
+  button{color:inherit;background:#14242b;border:1px solid #49636b;border-radius:3px;padding:9px 14px;cursor:pointer}
+  button:hover{border-color:var(--cyan);background:#203940}
+  button.primary{background:#087e80;border-color:var(--cyan);font-weight:700}
+  button:focus-visible{outline:2px solid var(--gold)}
+  canvas{display:block;width:100vw;height:100vh}
+  .screen{position:fixed;inset:0;display:grid;place-items:center;z-index:5;padding:18px;background:radial-gradient(ellipse at 50% 35%,#1c3c48df,#071017f5 72%)}
+  .panel{width:min(680px,96vw);max-height:94vh;overflow:auto;background:#101a20f2;border:1px solid #435e66;padding:clamp(20px,4vw,38px);box-shadow:0 20px 80px #000b}
+  h1{font-size:clamp(40px,8vw,74px);line-height:.92;letter-spacing:.08em;margin:0}
+  h1 span{color:var(--cyan)}
+  h2{margin:0 0 14px;letter-spacing:.08em}
+  p{color:#b1c5c9}
+  .muted{color:#91a7ab;font-size:12px}
+  .actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  label{display:grid;gap:5px;color:#b9cbcd}
+  select,input[type=range]{width:100%;accent-color:var(--cyan)}
+  select{background:#0b141a;color:#fff;border:1px solid #49616b;padding:8px}
+  .hide{display:none!important}
+  #hud{position:fixed;inset:0;z-index:2;pointer-events:none;display:none;text-shadow:0 1px 4px #000}
+  .box{position:absolute;background:#071319c9;border:1px solid #70909966;padding:8px 11px}
+  #score{top:12px;left:50%;transform:translateX(-50%);text-align:center}
+  #objective{top:48px;left:50%;transform:translateX(-50%);white-space:nowrap;color:#bce7e1}
+  #status{left:14px;bottom:14px;min-width:175px}
+  #weapon{right:14px;bottom:14px;text-align:right;min-width:150px}
+  #map{position:absolute;right:14px;top:12px;width:145px;height:145px;border:1px solid #70909988;background:#08141bdc}
+  #cross{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%)}
+  #cross:before,#cross:after{content:"";position:absolute;background:#efffff;box-shadow:0 0 3px #000}
+  #cross:before{width:2px;height:16px;left:9px;top:2px}
+  #cross:after{width:16px;height:2px;left:2px;top:9px}
+  #message{position:absolute;left:50%;top:25%;transform:translateX(-50%);color:#ffe3a9;text-align:center}
+  .reward{display:flex;justify-content:space-between;padding:9px;margin:6px 0;border:1px solid #40575f}
+  @media(max-width:600px){#map{width:100px;height:100px}#status{left:6px;bottom:6px}#weapon{right:6px;bottom:6px}#objective{font-size:11px}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <div id="score" class="box"></div><div id="objective" class="box"></div>
+  <div id="status" class="box"></div><div id="weapon" class="box"></div>
+  <canvas id="map" width="180" height="180"></canvas><div id="cross"></div>
+  <div id="message"></div>
+</div>
+
+<section id="menu" class="screen"><div class="panel">
+  <h1>NEON<br><span>DISTRICT</span></h1>
+  <p>A city-sector skirmish. Secure the block, outplay the patrol, and move between street level and rooftops.</p>
+  <div class="actions"><button class="primary" id="start">DEPLOY</button><button id="settingsBtn">SETTINGS</button><button id="caseBtn">COSMETICS</button></div>
+  <p class="muted">WASD move · Mouse look · Left click fire · R reload · 1/2/3 weapons · E use ladder/elevator · Shift sprint · Esc pause</p>
+  <p class="muted">Desktop browser recommended. Mouse is captured during matches; press Esc to release it.</p>
+</div></section>
+
+<section id="settings" class="screen hide"><div class="panel">
+  <h2>SETTINGS</h2>
+  <div class="grid">
+    <label>Mouse sensitivity <input id="sens" type="range" min=".5" max="3" step=".1" value="1.4"></label>
+    <label>Graphics quality <select id="quality"><option value="1">High</option><option value=".72">Balanced</option><option value=".48">Performance</option></select></label>
+    <label>Audio volume <input id="volume" type="range" min="0" max="1" step=".05" value=".35"></label>
+    <label>Bot difficulty <select id="difficulty"><option value=".7">Easy</option><option value="1">Standard</option><option value="1.35">Hard</option></select></label>
+  </div>
+  <p class="muted">Controls: WASD move, mouse aim, click shoot, R reload, 1 pistol, 2 rifle, 3 sniper, E climb/use, Shift sprint, Esc pause.</p>
+  <div class="actions"><button id="settingsBack">BACK</button></div>
+</div></section>
+
+<section id="pause" class="screen hide"><div class="panel">
+  <h2>PAUSED</h2><p>Take a breath. The patrol is waiting.</p>
+  <div class="actions"><button class="primary" id="resume">RESUME</button><button id="restart">RESTART MATCH</button><button id="pauseMenu">MAIN MENU</button></div>
+</div></section>
+
+<section id="cases" class="screen hide"><div class="panel">
+  <h2>COSMETIC LOCKER</h2>
+  <p>Cosmetics are visual only. Earn cases and keys through match score. No purchases, trading, or cash-out.</p>
+  <div id="inventory"></div>
+  <div class="actions"><button class="primary" id="openCase">OPEN CASE · 1 KEY</button><button id="buySkin">UNLOCK BASIC SKIN · 150 SCORE</button><button id="caseBack">BACK</button></div>
+  <div id="caseResult" class="muted"></div>
+</div></section>
+
+<script>
+(() => {
+'use strict';
+const canvas=document.querySelector('#view'),ctx=canvas.getContext('2d');
+const $=s=>document.querySelector(s), W=40,H=40;
+let game=false,paused=false, raf=0, last=0, zbuf=[], quality=1;
+const keys={}, settings={sens:1.4,volume:.35,difficulty:1};
+const store=JSON.parse(localStorage.getItem('nd_save')||'{"score":0,"keys":0,"cases":0,"skins":["Factory"]}');
+const weapons=[
+ {name:'SIDEARM',damage:34,rate:260,mag:12,reserve:48,reload:900,spread:.035,range:18},
+ {name:'CARBINE',damage:25,rate:105,mag:30,reserve:120,reload:1250,spread:.055,range:25},
+ {name:'MARKSMAN',damage:90,rate:850,mag:5,reserve:25,reload:1550,spread:.009,range:36}
+];
+let map,player,bots,props,bullets,score,kills,weaponIndex,ammo,reloading,lastShot=0,notice='',noticeUntil=0,weather=0,day=0;
+const districts=['MARKET','FINANCIAL','OLD TOWN','RIVERSIDE'];
+function save(){localStorage.setItem('nd_save',JSON.stringify(store))}
+function size(){canvas.width=Math.floor(innerWidth*devicePixelRatio*quality);canvas.height=Math.floor(innerHeight*devicePixelRatio*quality)}
+addEventListener('resize',size);size();
+function show(id){document.querySelectorAll('.screen').forEach(x=>x.classList.add('hide'));if(id)$('#'+id).classList.remove('hide')}
+function audio(freq=180,dur=.07,type='square',vol=.07){
+ if(!settings.volume)return;
+ try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=freq;g.gain.value=settings.volume*vol;o.connect(g);g.connect(a.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,a.currentTime+dur);o.stop(a.currentTime+dur);o.onended=()=>a.close()}catch{}
+}
+function rng(seed){let x=seed>>>0;return()=>((x=Math.imul(x,1664525)+1013904223>>>0)/4294967296)}
+function build(){
+ const r=rng(772913);map=Array.from({length:H},()=>Array(W).fill(1));
+ // City grid: streets cross the full map; block interiors have alleys and rooms.
+ for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
+   const bx=Math.floor((x-2)/8),by=Math.floor((y-2)/8),lx=(x-2)%8,ly=(y-2)%8;
+   const street=lx===0||ly===0;
+   if(street)map[y][x]=0;
+   else if(lx===1||ly===1)map[y][x]=0; // alleys
+   else map[y][x]=r()<.05?0:1;
+ }
+ // Make key avenues and central tower plaza.
+ for(let y=1;y<H-1;y++){map[y][20]=0;map[y][19]=0}
+ for(let x=1;x<W-1;x++){map[20][x]=0;map[21][x]=0}
+ // Open playable interiors and marked vertical routes.
+ for(const [cx,cy] of [[7,7],[31,7],[7,31],[31,31],[15,15],[26,27]]){
+   for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++)map[y][x]=0;
+   map[cy][cx]=2; // ladder/elevator tile
+ }
+ // central skyscraper walls frame an open lobby, with ladder access
+ for(let y=16;y<=24;y++)for(let x=16;x<=24;x++)map[y][x]=0;
+ for(let i=16;i<=24;i++){map[16][i]=1;map[24][i]=1;map[i][16]=1;map[i][24]=1}
+ map[20][16]=map[20][24]=0;map[20][20]=2;
+ // Parks: clear block squares and scatter decorative markers
+ for(const [cx,cy] of [[7,23],[31,15]]){
+   for(let y=cy-2;y<=cy+2;y++)for(let x=cx-2;x<=cx+2;x++)map[y][x]=0;
+   for(let i=0;i<7;i++){let x=cx-2+Math.floor(r()*5),y=cy-2+Math.floor(r()*5);if(map[y][x]===0)map[y][x]=3}
+ }
+ // Props are penetrable/destroyable cover, not walls.
+ props=[];
+ for(let i=0;i<28;i++){let x=3+Math.floor(r()*34),y=3+Math.floor(r()*34);if(map[y][x]===0&&Math.hypot(x-20,y-20)>5)props.push({x:x+.5,y:y+.5,hp:2,type:i%3?'crate':'barrier'})}
+}
+function newMatch(){
+ build();player={x:20.5,y:27.5,a:-Math.PI/2,hp:100,level:0};
+ bots=[];for(let i=0;i<9;i++){let x,y,n=0;do{x=3+Math.floor(Math.random()*34)+.5;y=3+Math.floor(Math.random()*34)+.5;n++}while((!isFree(x,y)||Math.hypot(x-player.x,y-player.y)<7)&&n<250);bots.push({x,y,a:Math.random()*6.28,hp:100,alive:true,role:['guard','flanker','marksman'][i%3],think:0,alert:0,fire:0})}
+ score=0;kills=0;weaponIndex=1;ammo=weapons.map(w=>w.mag);reloading=false;bullets=[];game=true;paused=false;weather=0;day=0;show(null);$('#hud').style.display='block';canvas.requestPointerLock?.();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)
+}
+function isFree(x,y){let a=Math.floor(x),b=Math.floor(y);return a>0&&b>0&&a<W-1&&b<H-1&&(map[b][a]===0||map[b][a]===2||map[b][a]===3)}
+function blocked(x,y){return !isFree(x,y)||props.some(p=>p.hp>0&&Math.hypot(x-p.x,y-p.y)<.36)}
+function noticeText(t){notice=t;noticeUntil=performance.now()+1700}
+function distanceToWall(x,y,ang,max=40){let d=0;while(d<max){d+=.035;if(!isFree(x+Math.cos(ang)*d,y+Math.sin(ang)*d))return d}return max}
+function cast(x,y,a){
+ const rayX=Math.cos(a),rayY=Math.sin(a),mx=Math.floor(x),my=Math.floor(y);
+ let dx=Math.abs(1/(rayX||1e-9)),dy=Math.abs(1/(rayY||1e-9));
+ let sx=rayX<0?-1:1,sy=rayY<0?-1:1;
+ let sideX=(rayX<0?x-mx:mx+1-x)*dx,sideY=(rayY<0?y-my:my+1-y)*dy;
+ let side=0,tx=mx,ty=my,steps=0;
+ while(steps++<90){
+  if(sideX<sideY){sideX+=dx;tx+=sx;side=0}else{sideY+=dy;ty+=sy;side=1}
+  if(tx<0||ty<0||tx>=W||ty>=H)break;
+  if(map[ty][tx]===1){let d=side===0?(tx-x+(1-sx)/2)/(rayX||1e-9):(ty-y+(1-sy)/2)/(rayY||1e-9);return{d:Math.max(.05,d),side,tx,ty}}
+ }
+ return{d:40,side:0,tx:0,ty:0}
+}
+function lineClear(x,y,tx,ty){
+ const d=Math.hypot(tx-x,ty-y),n=Math.ceil(d*12);
+ for(let i=1;i<n;i++){let f=i/n;if(!isFree(x+(tx-x)*f,y+(ty-y)*f))return false}
+ return true
+}
+function moveEntity(ent,dx,dy,r=.2){
+ if(!blocked(ent.x+dx,ent.y))ent.x+=dx;
+ if(!blocked(ent.x,ent.y+dy))ent.y+=dy;
+}
+function fire(){
+ if(!game||paused||document.pointerLockElement!==canvas)return;
+ let w=weapons[weaponIndex],now=performance.now();
+ if(reloading||now-lastShot<w.rate)return;
+ lastShot=now;if(ammo[weaponIndex]<=0){reload();return}
+ ammo[weaponIndex]--;audio(weaponIndex===2?90:weaponIndex===1?125:210,.09,'sawtooth',.11);
+ const spread=w.spread*(keys.Shift?.55:1),angle=player.a+(Math.random()-.5)*spread;
+ let wall=distanceToWall(player.x,player.y,angle,w.range),hit=null;
+ for(const b of bots){if(!b.alive)continue;let dx=b.x-player.x,dy=b.y-player.y,d=Math.hypot(dx,dy);let da=Math.atan2(dy,dx)-angle;da=Math.atan2(Math.sin(da),Math.cos(da));if(Math.abs(da)<.11&&d<wall&&d<w.range&&lineClear(player.x,player.y,b.x,b.y)&&(!hit||d<hit.d))hit={b,d}}
+ if(hit){hit.b.hp-=w.damage;hit.b.alert=3;noticeText(hit.b.hp<=0?'TARGET DOWN':'HIT');audio(hit.b.hp<=0?520:300,.045,'sine',.07);if(hit.b.hp<=0){hit.b.alive=false;kills++;score+=100;store.score+=100;if(kills%3===0){store.keys++;store.cases++;noticeText('CASE + KEY EARNED')}save()}}
+ else if(Math.random()<.35)audio(75,.04,'triangle',.03);
+}
+function reload(){
+ if(reloading||ammo[weaponIndex]===weapons[weaponIndex].mag)return;
+ reloading=true;audio(430,.04,'sine',.04);
+ setTimeout(()=>{if(game){ammo[weaponIndex]=weapons[weaponIndex].mag;reloading=false;audio(570,.05,'sine',.04)}},weapons[weaponIndex].reload)
+}
+function swap(n){if(n<0||n>2)return;weaponIndex=n;noticeText(weapons[n].name)}
+function use(){
+ const x=Math.floor(player.x+Math.cos(player.a)*1.15),y=Math.floor(player.y+Math.sin(player.a)*1.15);
+ if(map[y]?.[x]===2){player.level=1-player.level;noticeText(player.level?'ROOFTOP ACCESS · E TO DESCEND':'STREET LEVEL');audio(360,.1,'sine',.06)}
+ else{let p=props.find(p=>p.hp>0&&Math.hypot(p.x-player.x,p.y-player.y)<1.5);if(p){p.hp=0;noticeText('COVER MOVED');audio(110,.08,'triangle',.08)}else noticeText('NO INTERACTION')}
+}
+function botsUpdate(dt){
+ for(const b of bots){if(!b.alive)continue;b.think-=dt;b.fire-=dt;
+  let d=Math.hypot(player.x-b.x,player.y-b.y),canSee=d<13&&lineClear(b.x,b.y,player.x,player.y);
+  if(canSee)b.alert=2.8;else b.alert=Math.max(0,b.alert-dt);
+  if(b.think<=0){
+   b.think=.4+Math.random()*.75;
+   if(b.alert>0){
+    let ang=Math.atan2(player.y-b.y,player.x-b.x);
+    if(b.role==='flanker'&&Math.random()<.65)ang+=(Math.random()<.5?1:-1)*.75;
+    b.a=ang;
+    if(d>4&&(!canSee||Math.random()<.3)){moveEntity(b,Math.cos(ang)*dt*.65,Math.sin(ang)*dt*.65)}
+   }else{b.a+=((Math.random()-.5)*1.3);if(Math.random()<.5)moveEntity(b,Math.cos(b.a)*dt*.5,Math.sin(b.a)*dt*.5)}
+  }
+  if(canSee&&d<11&&b.fire<=0){
+   b.fire=(.75+Math.random()*1.35)/settings.difficulty;
+   let hitChance=(b.role==='marksman'?.48:.31)*settings.difficulty*Math.max(.25,1-d/19);
+   if(Math.random()<hitChance){player.hp-=b.role==='marksman'?13:8;audio(65,.05,'square',.06);if(player.hp<=0){player.hp=0;endMatch(false)}}
+  }
+ }
+}
+function endMatch(won){game=false;document.exitPointerLock?.();$('#hud').style.display='none';$('#menu').classList.remove('hide');$('#menu h1').innerHTML=won?'SECTOR<br><span>SECURED</span>':'MISSION<br><span>FAILED</span>';$('#menu p').textContent=`Score ${score} · ${kills} targets · ${store.keys} keys available.`;$('#start').textContent='PLAY AGAIN';}
+function pause(){if(!game)return;paused=true;show('pause');document.exitPointerLock?.()}
+function resume(){paused=false;show(null);canvas.requestPointerLock?.();last=performance.now();raf=requestAnimationFrame(loop)}
+function render(){
+ const cw=canvas.width,ch=canvas.height;ctx.fillStyle='#182633';ctx.fillRect(0,0,cw,ch/2);ctx.fillStyle='#343938';ctx.fillRect(0,ch/2,cw,ch/2);
+ const fov=weaponIndex===2&&keys.Mouse2?.28:Math.PI/3;
+ let cols=Math.max(160,Math.floor(cw/2)),strip=cw/cols;
+ for(let i=0;i<cols;i++){
+  let a=player.a+(i/cols-.5)*fov,hit=cast(player.x,player.y,a),d=hit.d*Math.cos(a-player.a);zbuf[i]=d;
+  let h=Math.min(ch,ch/(d||.1)),top=ch/2-h/2;
+  let base=hit.side?'#56616a':'#718087',shade=Math.max(.13,1-d/27)*(hit.side?.78:1);
+  let tint=(hit.ty<12?'#687d86':hit.ty>27?'#755d56':'#647477');
+  ctx.fillStyle=tint;ctx.globalAlpha=shade;
+  ctx.fillRect(i*strip,top,strip+1,h);ctx.globalAlpha=1;
+  if(h>18&&i%Math.max(5,Math.floor(22/(d+1)))===0){ctx.fillStyle='#d3bb8360';ctx.fillRect(i*strip+strip*.4,top+h*.25,Math.max(1,strip*.2),Math.max(2,h*.04))}
+ }
+ // props, bots, and city lights drawn as depth-tested billboards
+ let sprites=[];
+ for(const p of props)if(p.hp>0)sprites.push({x:p.x,y:p.y,type:'prop',obj:p});
+ bots.forEach(b=>{if(b.alive)sprites.push({x:b.x,y:b.y,type:'bot',obj:b})});
+ sprites.sort((a,b)=>Math.hypot(b.x-player.x,b.y-player.y)-Math.hypot(a.x-player.x,a.y-player.y));
+ for(const s of sprites){
+  let dx=s.x-player.x,dy=s.y-player.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)-player.a;
+  a=Math.atan2(Math.sin(a),Math.cos(a));
+  if(Math.abs(a)>fov/2+.12||d<.2)continue;
+  let sx=(.5+a/fov)*cw,idx=Math.max(0,Math.min(cols-1,Math.floor(sx/strip)));
+  if(d>zbuf[idx]+.35)continue;
+  let size=Math.min(ch,ch/(d*(s.type==='bot'?1.25:1.7))),y=ch/2-size/2;
+  if(s.type==='bot'){
+   ctx.fillStyle=s.obj.role==='marksman'?'#bd7959':s.obj.role==='flanker'?'#56a799':'#b7a16e';
+   ctx.fillRect(sx-size*.22,y+size*.28,size*.44,size*.64);
+   ctx.fillStyle='#d4a889';ctx.fillRect(sx-size*.17,y+size*.08,size*.34,size*.24);
+   ctx.fillStyle='#1c2529';ctx.fillRect(sx-size*.24,y+size*.49,size*.48,size*.09);
+   ctx.fillStyle='#d44';ctx.fillRect(sx-size*.22,y-5,size*.44* Math.max(0,s.obj.hp/100),3);
+  }else{
+   ctx.fillStyle=s.obj.type==='barrier'?'#bf994b':'#876344';ctx.fillRect(sx-size*.34,y+size*.3,size*.68,size*.55);
+   ctx.fillStyle='#d5b46b';ctx.fillRect(sx-size*.27,y+size*.39,size*.54,size*.08);
+  }
+ }
+ // vignette / weapon silhouette
+ let grd=ctx.createRadialGradient(cw/2,ch/2,ch*.15,cw/2,ch/2,ch*.8);grd.addColorStop(0,'transparent');grd.addColorStop(1,'#02070bc9');ctx.fillStyle=grd;ctx.fillRect(0,0,cw,ch);
+ let gunW=weaponIndex===2?cw*.105:weaponIndex===1?cw*.15:cw*.12,gunH=ch*.27;
+ ctx.fillStyle='#111a20';ctx.fillRect(cw/2-gunW/2,ch-gunH,gunW,gunH);
+ ctx.fillStyle=weaponIndex===2?'#8a713f':'#35474c';ctx.fillRect(cw/2-gunW*.25,ch-gunH*.25,gunW*.5,gunH*.2);
+ if(weaponIndex===2&&keys.Mouse2){ctx.strokeStyle='#b5d2c6';ctx.lineWidth=3;ctx.beginPath();ctx.arc(cw/2,ch/2,Math.min(cw,ch)*.23,0,7);ctx.stroke();ctx.fillStyle='#0009';ctx.fillRect(0,0,cw,ch)}
+ updateHud()
+}
+function updateHud(){
+ $('#score').textContent=`NEON DISTRICT · ${score} PTS`;
+ $('#objective').textContent=`${districts[Math.floor(player.x/10)%4]}   ·   ${bots.filter(b=>b.alive).length} HOSTILES`;
+ $('#status').innerHTML=`HEALTH <b>${player.hp}</b><br>☀ ${day<.5?'DAYLIGHT':'DUSK'} · ${player.level?'ROOFTOPS':'STREET'}<br>HITS & KILLS: ${kills}`;
+ $('#weapon').innerHTML=`<b>${weapons[weaponIndex].name}</b><br>${reloading?'RELOADING…':ammo[weaponIndex]+' / '+weapons[weaponIndex].reserve}`;
+ $('#message').textContent=performance.now()<noticeUntil?notice:'';
+ let m=$('#map'),c=m.getContext('2d'),s=m.width/W;c.clearRect(0,0,m.width,m.height);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){c.fillStyle=map[y][x]===1?'#48545a':map[y][x]===2?'#d4ad59':map[y][x]===3?'#356851':'#17272b';c.fillRect(x*s,y*s,s+.3,s+.3)}
+ c.fillStyle='#d85858';for(const b of bots)if(b.alive)c.fillRect(b.x*s-2,b.y*s-2,4,4);
+ c.fillStyle='#65f1e9';c.beginPath();c.arc(player.x*s,player.y*s,3.5,0,7);c.fill();
+ c.strokeStyle='#65f1e9';c.beginPath();c.moveTo(player.x*s,player.y*s);c.lineTo((player.x+Math.cos(player.a)*2)*s,(player.y+Math.sin(player.a)*2)*s);c.stroke()
+}
+function loop(t){
+ if(!game||paused)return;let dt=Math.min(.04,(t-last)/1000);last=t;day=(day+dt*.006)%1;weather+=dt;
+ let speed=keys.Shift?3.4:2.35,dx=0,dy=0;
+ if(keys.KeyW||keys.ArrowUp){dx+=Math.cos(player.a)*speed*dt;dy+=Math.sin(player.a)*speed*dt}
+ if(keys.KeyS||keys.ArrowDown){dx-=Math.cos(player.a)*speed*dt;dy-=Math.sin(player.a)*speed*dt}
+ if(keys.KeyA){dx+=Math.cos(player.a-Math.PI/2)*speed*dt;dy+=Math.sin(player.a-Math.PI/2)*speed*dt}
+ if(keys.KeyD){dx+=Math.cos(player.a+Math.PI/2)*speed*dt;dy+=Math.sin(player.a+Math.PI/2)*speed*dt}
+ moveEntity(player,dx,dy,.19);
+ botsUpdate(dt);render();raf=requestAnimationFrame(loop)
+}
+canvas.addEventListener('click',()=>{if(game&&!paused){canvas.requestPointerLock?.();fire()}});
+document.addEventListener('mousemove',e=>{if(game&&!paused&&document.pointerLockElement===canvas)player.a+=e.movementX*.0022*settings.sens});
+document.addEventListener('mousedown',e=>{if(e.button===2&&game)keys.Mouse2=true});
+document.addEventListener('mouseup',e=>{if(e.button===2)keys.Mouse2=false});
+document.addEventListener('contextmenu',e=>{if(game)e.preventDefault()});
+document.addEventListener('keydown',e=>{
+ keys[e.code]=true;
+ if(e.code==='Escape'&&game){if(paused)resume();else pause()}
+ if(!game||paused)return;
+ if(e.code==='KeyR')reload();
+ if(e.code==='Digit1')swap(0);if(e.code==='Digit2')swap(1);if(e.code==='Digit3')swap(2);
+ if(e.code==='KeyE')use();
+});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+$('#start').onclick=newMatch;
+$('#settingsBtn').onclick=()=>show('settings');
+$('#settingsBack').onclick=()=>show('menu');
+$('#resume').onclick=resume;
+$('#restart').onclick=newMatch;
+$('#pauseMenu').onclick=()=>{game=false;show('menu');$('#hud').style.display='none';document.exitPointerLock?.()};
+$('#sens').oninput=e=>settings.sens=+e.target.value;
+$('#volume').oninput=e=>settings.volume=+e.target.value;
+$('#difficulty').onchange=e=>settings.difficulty=+e.target.value;
+$('#quality').onchange=e=>{quality=+e.target.value;size()};
+$('#caseBtn').onclick=()=>{refreshInventory();show('cases')};
+$('#caseBack').onclick=()=>show('menu');
+function refreshInventory(){$('#inventory').innerHTML=`<div class="reward"><span>Available cases</span><b>${store.cases}</b></div><div class="reward"><span>Keys</span><b>${store.keys}</b></div><div class="reward"><span>Owned skins</span><b>${store.skins.join(', ')}</b></div>`}
+const drops=[['Signal Red',40],['Metro Blue',30],['Night Grid',20],['Goldline',9],['Prism',1]];
+$('#openCase').onclick=()=>{
+ if(!store.cases||!store.keys){$('#caseResult').textContent='Earn a case and key by scoring in a match.';return}
+ $('#caseResult').innerHTML='Possible rewards and exact odds:<br>'+drops.map(x=>`<div class="reward"><span>${x[0]}</span><b>${x[1]}%</b></div>`).join('')+'<button id="roll">OPEN (SKIPPABLE)</button>';
+ $('#roll').onclick=()=>{let r=Math.random()*100,acc=0,item=drops.find(x=>(acc+=x[1])>=r)[0];store.cases--;store.keys--;if(!store.skins.includes(item))store.skins.push(item);save();$('#caseResult').textContent=`Unlocked: ${item} · cosmetic only`;refreshInventory()}
+};
+$('#buySkin').onclick=()=>{if(store.score<150){$('#caseResult').textContent='Reach 150 lifetime score to unlock this skin directly.';return}store.score-=150;store.skins.push('Concrete');save();refreshInventory();$('#caseResult').textContent='Unlocked Concrete skin directly.'};
+$('#caseBtn').addEventListener('click',refreshInventory);
+show('menu');
+})();
+</script>
+</body>
+</html>
